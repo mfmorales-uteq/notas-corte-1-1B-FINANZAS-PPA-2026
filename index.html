@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard de Calificaciones - Primer Corte</title>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root {
+    --accent: #CC785C;
+    --accent-dark: #B35F42;
+    --bg: #F5F4EE;
+    --card-bg: #FFFFFF;
+    --text: #1F1E1D;
+    --text-muted: #6B6862;
+    --border: #E5E2D9;
+    --danger: #C1443C;
+    --danger-bg: #FBEAE8;
+    --warn-bg: #FDF3E7;
+    --warn-border: #E0A458;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 24px;
+  }
+  .container { max-width: 1100px; margin: 0 auto; }
+  header { margin-bottom: 24px; }
+  header h1 { font-size: 26px; margin: 0 0 4px 0; font-weight: 700; }
+  header p { margin: 0; color: var(--text-muted); font-size: 14px; }
+  .tabs {
+    display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px;
+    border-bottom: 2px solid var(--border); padding-bottom: 12px;
+  }
+  .tab-btn {
+    background: var(--card-bg); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 13px;
+    font-weight: 600; transition: all 0.15s ease;
+  }
+  .tab-btn:hover { border-color: var(--accent); }
+  .tab-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tab-btn.promedio { border-style: dashed; }
+  .tab-btn.promedio.active { background: var(--accent-dark); border-color: var(--accent-dark); }
+  .card {
+    background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px; margin-bottom: 20px;
+  }
+  .indicators-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 14px; margin-bottom: 20px;
+  }
+  .indicator {
+    background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .indicator .label {
+    font-size: 12px; color: var(--text-muted); margin-bottom: 6px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.02em;
+  }
+  .indicator .value { font-size: 22px; font-weight: 700; color: var(--accent); }
+  .indicator .value.small { font-size: 15px; font-weight: 600; color: var(--text); }
+  .chart-wrap { position: relative; height: 380px; margin-bottom: 20px; }
+  .lists-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+  @media (max-width: 700px) { .lists-grid { grid-template-columns: 1fr; } }
+  .list-card h3 { font-size: 15px; margin: 0 0 10px 0; }
+  .list-card ol { margin: 0; padding-left: 20px; font-size: 14px; }
+  .list-card li {
+    padding: 4px 0; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; gap: 10px;
+  }
+  .list-card li:last-child { border-bottom: none; }
+  .list-card .name { color: var(--text); }
+  .list-card .score { font-weight: 700; white-space: nowrap; }
+  .top5 .score { color: #3A8A5C; }
+  .en-riesgo .score { color: var(--danger); }
+  .empty-msg { color: var(--text-muted); font-size: 13px; font-style: italic; padding: 8px 0; }
+  .attendance-section {
+    background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 12px; padding: 20px;
+  }
+  .attendance-section h3 { margin: 0 0 12px 0; font-size: 15px; color: #8A5A1E; }
+  .attendance-section ol { margin: 0; padding-left: 20px; }
+  .attendance-section li {
+    padding: 5px 0; display: flex; justify-content: space-between; gap: 10px;
+    font-size: 14px; border-bottom: 1px solid rgba(224,164,88,0.35);
+  }
+  .attendance-section li:last-child { border-bottom: none; }
+  .attendance-section .pct { font-weight: 700; color: var(--danger); }
+  .note { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+  .empty-subject { text-align: center; padding: 40px; color: var(--text-muted); }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Dashboard de Calificaciones</h1>
+    <p>Primer Corte &middot; Escuela de Economía &ndash; UTEQ</p>
+  </header>
+
+  <div class="tabs" id="tabs"></div>
+  <div id="content"></div>
+</div>
+
+<script type="text/csv" id="csv-data">Orden,ESTUDIANTE,MATERIA,CORTE 1,PORCENTAJE ASISTENCIA
+1,AGUIRRE CORTEZ JONATHAN JAIR,CONTABILIDAD GENERAL,9.1,100
+2,ALVAREZ BASTIDAS ZHARICK JULIANA,CONTABILIDAD GENERAL,10,100
+3,AMPUERO PEREZ CAMILA NICOLE,CONTABILIDAD GENERAL,7,90
+4,ANGULO MACIAS BRITTANY NAYROBI,CONTABILIDAD GENERAL,9,100
+5,BAQUERIZO SARANGO EMILY STEFANY,CONTABILIDAD GENERAL,9,100
+6,BENAVIDES BUSTAMANTE NANDA GUISSELL,CONTABILIDAD GENERAL,9.6,100
+7,CARREÑO GONZALEZ WENDY DOMENICA,CONTABILIDAD GENERAL,10,100
+8,CHOEZ LOZA ALBA ROCIO,CONTABILIDAD GENERAL,8.8,100
+9,DELGADO BERMEO CARLOS BRANDON,CONTABILIDAD GENERAL,9,100
+10,FERNANDEZ MUÑOZ CHRISTOPHER JONAHIKER,CONTABILIDAD GENERAL,10,100
+11,GARCIA PONCE ANDY ALEJANDRO,CONTABILIDAD GENERAL,9.9,95
+12,GONZALEZ CASTRO MEILI ARELIS,CONTABILIDAD GENERAL,8.9,95
+13,GUANOTUÑA BAÑO SHIRLEY MAILYN,CONTABILIDAD GENERAL,8.8,95
+14,HOLGUIN TINILLO ANTHONY ROMEO,CONTABILIDAD GENERAL,8.4,98
+15,INTRIAGO GUANOCHANGA CARLOS ANDRES,CONTABILIDAD GENERAL,9,100
+16,MENDEZ NAVARRETE ANLLY DAYANA,CONTABILIDAD GENERAL,9,100
+17,MENDOZA SALVATIERRA JUAN RAMON,CONTABILIDAD GENERAL,6.7,90
+18,MENDOZA SANCHEZ JOEL JAZMANY,CONTABILIDAD GENERAL,10,100
+19,MOLINA CRUZ DIOMER WILLIAM,CONTABILIDAD GENERAL,8.6,100
+20,MUÑOZ ANCHICO JOMAYRA SARAY,CONTABILIDAD GENERAL,8.8,93
+21,MURILLO CHILA EMELY JULADY,CONTABILIDAD GENERAL,9.8,100
+22,NETO SALAZAR WESLEY BRANDON,CONTABILIDAD GENERAL,8.9,95
+23,ORTIZ BARRERA NATHALYN NOEMI,CONTABILIDAD GENERAL,9.1,100
+24,PAUCAR CEPEDA JOSE ELIAS,CONTABILIDAD GENERAL,9,100
+25,PEREZ JARAMILLO NEIZER DANIEL,CONTABILIDAD GENERAL,7.9,100
+26,ROGEL MENDOZA JULISA KARINA,CONTABILIDAD GENERAL,9.3,100
+27,SALAZAR ROMERO GLEN IVAN,CONTABILIDAD GENERAL,9.6,100
+28,SANCHEZ FERNANDEZ DOMENICA DENISSE,CONTABILIDAD GENERAL,9,100
+29,SEGOVIA MENDOZA DANIEL ADRIAN,CONTABILIDAD GENERAL,9.9,100
+30,VARGAS JIMENEZ JOSTYN JHOAN,CONTABILIDAD GENERAL,9.9,100
+31,VARGAS VERGARA JENNIFFER BRIGITTE,CONTABILIDAD GENERAL,9,85
+32,VEGA ZAMBRANO DEYNER DANIEL,CONTABILIDAD GENERAL,9,100
+33,VERA ALVAREZ DOMINITH MOISES,CONTABILIDAD GENERAL,0.4,66
+34,VERA ROSADO JUAN ANDRES,CONTABILIDAD GENERAL,9,100
+35,ZERNA HERNANDEZ MICHAEL JORDAN,CONTABILIDAD GENERAL,10,95
+1,AGUIRRE CORTEZ JONATHAN JAIR,DERECHOS HUMANOS,9.1,100
+2,ALVAREZ BASTIDAS ZHARICK JULIANA,DERECHOS HUMANOS,9.3,100
+3,ANGULO MACIAS BRITTANY NAYROBI,DERECHOS HUMANOS,8.9,100
+4,BAQUERIZO SARANGO EMILY STEFANY,DERECHOS HUMANOS,9.3,100
+5,BENAVIDES BUSTAMANTE NANDA GUISSELL,DERECHOS HUMANOS,9.2,100
+6,CARREÑO GONZALEZ WENDY DOMENICA,DERECHOS HUMANOS,9.1,100
+7,CHOEZ LOZA ALBA ROCIO,DERECHOS HUMANOS,9.2,89
+8,DELGADO BERMEO CARLOS BRANDON,DERECHOS HUMANOS,8.6,100
+9,FERNANDEZ MUÑOZ CHRISTOPHER JONAHIKER,DERECHOS HUMANOS,8,89
+10,GARCIA PONCE ANDY ALEJANDRO,DERECHOS HUMANOS,9.5,93
+11,GONZALEZ CASTRO MEILI ARELIS,DERECHOS HUMANOS,9,89
+12,GUANOTUÑA BAÑO SHIRLEY MAILYN,DERECHOS HUMANOS,8.8,96
+13,HOLGUIN TINILLO ANTHONY ROMEO,DERECHOS HUMANOS,8.4,100
+14,INTRIAGO GUANOCHANGA CARLOS ANDRES,DERECHOS HUMANOS,8.6,100
+15,MENDEZ NAVARRETE ANLLY DAYANA,DERECHOS HUMANOS,9.1,100
+16,MENDOZA SALVATIERRA JUAN RAMON,DERECHOS HUMANOS,8,96
+17,MENDOZA SANCHEZ JOEL JAZMANY,DERECHOS HUMANOS,9.5,100
+18,MOLINA CRUZ DIOMER WILLIAM,DERECHOS HUMANOS,9.1,85
+19,MUÑOZ ANCHICO JOMAYRA SARAY,DERECHOS HUMANOS,9.3,93
+20,MURILLO CHILA EMELY JULADY,DERECHOS HUMANOS,9.3,100
+21,NETO SALAZAR WESLEY BRANDON,DERECHOS HUMANOS,9.4,100
+22,ORTIZ BARRERA NATHALYN NOEMI,DERECHOS HUMANOS,9.3,100
+23,PAUCAR CEPEDA JOSE ELIAS,DERECHOS HUMANOS,9.3,96
+24,PEREZ JARAMILLO NEIZER DANIEL,DERECHOS HUMANOS,8.1,93
+25,SALAZAR ROMERO GLEN IVAN,DERECHOS HUMANOS,9.2,100
+26,SANCHEZ FERNANDEZ DOMENICA DENISSE,DERECHOS HUMANOS,9.1,100
+27,SEGOVIA MENDOZA DANIEL ADRIAN,DERECHOS HUMANOS,9.6,96
+28,VARGAS JIMENEZ JOSTYN JHOAN,DERECHOS HUMANOS,8.3,100
+29,VARGAS VERGARA JENNIFFER BRIGITTE,DERECHOS HUMANOS,9.3,86
+30,VEGA ZAMBRANO DEYNER DANIEL,DERECHOS HUMANOS,8.4,100
+31,VERA ALVAREZ DOMINITH MOISES,DERECHOS HUMANOS,4,54
+32,VERA ROSADO JUAN ANDRES,DERECHOS HUMANOS,9.3,96
+33,ZERNA HERNANDEZ MICHAEL JORDAN,DERECHOS HUMANOS,7.5,93
+1,AGUIRRE CORTEZ JONATHAN JAIR,ESTADISTICA DESCRIPTIVA,9.2,100
+2,ALVAREZ BASTIDAS ZHARICK JULIANA,ESTADISTICA DESCRIPTIVA,9.5,98
+3,ANGULO MACIAS BRITTANY NAYROBI,ESTADISTICA DESCRIPTIVA,9.2,100
+4,BAQUERIZO SARANGO EMILY STEFANY,ESTADISTICA DESCRIPTIVA,9,100
+5,BENAVIDES BUSTAMANTE NANDA GUISSELL,ESTADISTICA DESCRIPTIVA,8.1,100
+6,CARREÑO GONZALEZ WENDY DOMENICA,ESTADISTICA DESCRIPTIVA,9.5,100
+7,CHOEZ LOZA ALBA ROCIO,ESTADISTICA DESCRIPTIVA,8.2,90
+8,DELGADO BERMEO CARLOS BRANDON,ESTADISTICA DESCRIPTIVA,8.5,100
+9,FERNANDEZ MUÑOZ CHRISTOPHER JONAHIKER,ESTADISTICA DESCRIPTIVA,9.6,92
+10,GARCIA PONCE ANDY ALEJANDRO,ESTADISTICA DESCRIPTIVA,9.5,100
+11,GONZALEZ CASTRO MEILI ARELIS,ESTADISTICA DESCRIPTIVA,9.2,90
+12,GUANOTUÑA BAÑO SHIRLEY MAILYN,ESTADISTICA DESCRIPTIVA,8.5,96
+13,HOLGUIN TINILLO ANTHONY ROMEO,ESTADISTICA DESCRIPTIVA,8.1,100
+14,INTRIAGO GUANOCHANGA CARLOS ANDRES,ESTADISTICA DESCRIPTIVA,9.3,100
+15,MENDEZ NAVARRETE ANLLY DAYANA,ESTADISTICA DESCRIPTIVA,7.4,100
+16,MENDOZA SALVATIERRA JUAN RAMON,ESTADISTICA DESCRIPTIVA,8.2,86
+17,MENDOZA SANCHEZ JOEL JAZMANY,ESTADISTICA DESCRIPTIVA,9.4,100
+18,MOLINA CRUZ DIOMER WILLIAM,ESTADISTICA DESCRIPTIVA,8.9,100
+19,MUÑOZ ANCHICO JOMAYRA SARAY,ESTADISTICA DESCRIPTIVA,8.2,88
+20,MURILLO CHILA EMELY JULADY,ESTADISTICA DESCRIPTIVA,8.9,100
+21,NETO SALAZAR WESLEY BRANDON,ESTADISTICA DESCRIPTIVA,8.6,94
+22,ORTIZ BARRERA NATHALYN NOEMI,ESTADISTICA DESCRIPTIVA,8.4,100
+23,PAUCAR CEPEDA JOSE ELIAS,ESTADISTICA DESCRIPTIVA,8.7,100
+24,PEREZ JARAMILLO NEIZER DANIEL,ESTADISTICA DESCRIPTIVA,8.4,96
+25,SALAZAR ROMERO GLEN IVAN,ESTADISTICA DESCRIPTIVA,9.1,100
+26,SANCHEZ FERNANDEZ DOMENICA DENISSE,ESTADISTICA DESCRIPTIVA,8.7,100
+27,SEGOVIA MENDOZA DANIEL ADRIAN,ESTADISTICA DESCRIPTIVA,9.4,100
+28,VARGAS JIMENEZ JOSTYN JHOAN,ESTADISTICA DESCRIPTIVA,9.2,100
+29,VARGAS VERGARA JENNIFFER BRIGITTE,ESTADISTICA DESCRIPTIVA,7,88
+30,VEGA ZAMBRANO DEYNER DANIEL,ESTADISTICA DESCRIPTIVA,8.4,98
+31,VERA ALVAREZ DOMINITH MOISES,ESTADISTICA DESCRIPTIVA,3.2,80
+32,VERA ROSADO JUAN ANDRES,ESTADISTICA DESCRIPTIVA,8.8,100
+33,ZERNA HERNANDEZ MICHAEL JORDAN,ESTADISTICA DESCRIPTIVA,8.4,96
+1,AMPUERO PEREZ CAMILA NICOLE,ESTADISTICA INFERENCIAL,5,82
+1,AGUIRRE CORTEZ JONATHAN JAIR,FUNDAMENTOS DE MATEMÁTICAS,7.3,100
+2,ALVAREZ BASTIDAS ZHARICK JULIANA,FUNDAMENTOS DE MATEMÁTICAS,8.9,100
+3,AMPUERO PEREZ CAMILA NICOLE,FUNDAMENTOS DE MATEMÁTICAS,6.4,75
+4,ANGULO MACIAS BRITTANY NAYROBI,FUNDAMENTOS DE MATEMÁTICAS,7.6,100
+5,BAQUERIZO SARANGO EMILY STEFANY,FUNDAMENTOS DE MATEMÁTICAS,7.1,100
+6,BENAVIDES BUSTAMANTE NANDA GUISSELL,FUNDAMENTOS DE MATEMÁTICAS,7.9,100
+7,CARREÑO GONZALEZ WENDY DOMENICA,FUNDAMENTOS DE MATEMÁTICAS,8.6,100
+8,CHOEZ LOZA ALBA ROCIO,FUNDAMENTOS DE MATEMÁTICAS,8.3,95
+9,DELGADO BERMEO CARLOS BRANDON,FUNDAMENTOS DE MATEMÁTICAS,8.3,100
+10,FERNANDEZ MUÑOZ CHRISTOPHER JONAHIKER,FUNDAMENTOS DE MATEMÁTICAS,9.5,95
+11,GARCIA PONCE ANDY ALEJANDRO,FUNDAMENTOS DE MATEMÁTICAS,7.7,100
+12,GONZALEZ CASTRO MEILI ARELIS,FUNDAMENTOS DE MATEMÁTICAS,6.3,95
+13,GUANOTUÑA BAÑO SHIRLEY MAILYN,FUNDAMENTOS DE MATEMÁTICAS,6.6,100
+14,HOLGUIN TINILLO ANTHONY ROMEO,FUNDAMENTOS DE MATEMÁTICAS,8.5,98
+15,INTRIAGO GUANOCHANGA CARLOS ANDRES,FUNDAMENTOS DE MATEMÁTICAS,7.3,100
+16,MENDEZ NAVARRETE ANLLY DAYANA,FUNDAMENTOS DE MATEMÁTICAS,7.6,100
+17,MENDOZA SALVATIERRA JUAN RAMON,FUNDAMENTOS DE MATEMÁTICAS,5.9,89
+18,MENDOZA SANCHEZ JOEL JAZMANY,FUNDAMENTOS DE MATEMÁTICAS,9.7,100
+19,MOLINA CRUZ DIOMER WILLIAM,FUNDAMENTOS DE MATEMÁTICAS,7.4,92
+20,MUÑOZ ANCHICO JOMAYRA SARAY,FUNDAMENTOS DE MATEMÁTICAS,8.9,85
+21,MURILLO CHILA EMELY JULADY,FUNDAMENTOS DE MATEMÁTICAS,8.3,100
+22,NETO SALAZAR WESLEY BRANDON,FUNDAMENTOS DE MATEMÁTICAS,8.4,100
+23,ORTIZ BARRERA NATHALYN NOEMI,FUNDAMENTOS DE MATEMÁTICAS,7.2,100
+24,PAUCAR CEPEDA JOSE ELIAS,FUNDAMENTOS DE MATEMÁTICAS,6.7,100
+25,PEREZ JARAMILLO NEIZER DANIEL,FUNDAMENTOS DE MATEMÁTICAS,6.7,85
+26,SALAZAR ROMERO GLEN IVAN,FUNDAMENTOS DE MATEMÁTICAS,7.1,100
+27,SANCHEZ FERNANDEZ DOMENICA DENISSE,FUNDAMENTOS DE MATEMÁTICAS,9.1,100
+28,SEGOVIA MENDOZA DANIEL ADRIAN,FUNDAMENTOS DE MATEMÁTICAS,8.9,96
+29,VARGAS JIMENEZ JOSTYN JHOAN,FUNDAMENTOS DE MATEMÁTICAS,8.4,100
+30,VARGAS VERGARA JENNIFFER BRIGITTE,FUNDAMENTOS DE MATEMÁTICAS,8.1,76
+31,VEGA ZAMBRANO DEYNER DANIEL,FUNDAMENTOS DE MATEMÁTICAS,7.2,100
+32,VERA ALVAREZ DOMINITH MOISES,FUNDAMENTOS DE MATEMÁTICAS,2.3,42
+33,VERA ROSADO JUAN ANDRES,FUNDAMENTOS DE MATEMÁTICAS,7.1,100
+34,ZERNA HERNANDEZ MICHAEL JORDAN,FUNDAMENTOS DE MATEMÁTICAS,6.7,95
+1,AGUIRRE CORTEZ JONATHAN JAIR,INGLES I,8.9,98
+2,ALVAREZ BASTIDAS ZHARICK JULIANA,INGLES I,10,100
+3,AMPUERO PEREZ CAMILA NICOLE,INGLES I,8.5,78
+4,ANGULO MACIAS BRITTANY NAYROBI,INGLES I,9.4,95
+5,BAQUERIZO SARANGO EMILY STEFANY,INGLES I,9.6,100
+6,BENAVIDES BUSTAMANTE NANDA GUISSELL,INGLES I,9.2,100
+7,CARREÑO GONZALEZ WENDY DOMENICA,INGLES I,9.4,98
+8,CHOEZ LOZA ALBA ROCIO,INGLES I,8.5,88
+9,DELGADO BERMEO CARLOS BRANDON,INGLES I,8.6,95
+10,FERNANDEZ MUÑOZ CHRISTOPHER JONAHIKER,INGLES I,10,100
+11,GARCIA PONCE ANDY ALEJANDRO,INGLES I,9.5,95
+12,GONZALEZ CASTRO MEILI ARELIS,INGLES I,8.8,92
+13,GUANOTUÑA BAÑO SHIRLEY MAILYN,INGLES I,9.3,82
+14,HOLGUIN TINILLO ANTHONY ROMEO,INGLES I,9.6,92
+15,INTRIAGO GUANOCHANGA CARLOS ANDRES,INGLES I,9.2,92
+16,MENDEZ NAVARRETE ANLLY DAYANA,INGLES I,7.7,100
+17,MENDOZA SALVATIERRA JUAN RAMON,INGLES I,6.9,80
+18,MENDOZA SANCHEZ JOEL JAZMANY,INGLES I,9.9,100
+19,MOLINA CRUZ DIOMER WILLIAM,INGLES I,9.7,72
+20,MUÑOZ ANCHICO JOMAYRA SARAY,INGLES I,8.5,78
+21,MURILLO CHILA EMELY JULADY,INGLES I,9.2,100
+22,NETO SALAZAR WESLEY BRANDON,INGLES I,9.4,95
+23,ORTIZ BARRERA NATHALYN NOEMI,INGLES I,9.1,100
+24,PAUCAR CEPEDA JOSE ELIAS,INGLES I,9.8,100
+25,PEREZ JARAMILLO NEIZER DANIEL,INGLES I,9.4,75
+26,SALAZAR ROMERO GLEN IVAN,INGLES I,9.3,100
+27,SANCHEZ FERNANDEZ DOMENICA DENISSE,INGLES I,9.7,100
+28,SEGOVIA MENDOZA DANIEL ADRIAN,INGLES I,9.8,95
+29,VARGAS JIMENEZ JOSTYN JHOAN,INGLES I,9.4,98
+30,VARGAS VERGARA JENNIFFER BRIGITTE,INGLES I,6.7,82
+31,VEGA ZAMBRANO DEYNER DANIEL,INGLES I,7.9,88
+32,VERA ALVAREZ DOMINITH MOISES,INGLES I,0.2,35
+33,VERA ROSADO JUAN ANDRES,INGLES I,9.5,90
+34,ZERNA HERNANDEZ MICHAEL JORDAN,INGLES I,8.2,90
+1,AGUIRRE CORTEZ JONATHAN JAIR,METODOLOGIA DE LA INVESTIGACION,9.2,100
+2,ALVAREZ BASTIDAS ZHARICK JULIANA,METODOLOGIA DE LA INVESTIGACION,8.9,100
+3,ANGULO MACIAS BRITTANY NAYROBI,METODOLOGIA DE LA INVESTIGACION,9.1,100
+4,BAQUERIZO SARANGO EMILY STEFANY,METODOLOGIA DE LA INVESTIGACION,9.4,100
+5,BENAVIDES BUSTAMANTE NANDA GUISSELL,METODOLOGIA DE LA INVESTIGACION,8.9,100
+6,CARREÑO GONZALEZ WENDY DOMENICA,METODOLOGIA DE LA INVESTIGACION,8.8,100
+7,CHOEZ LOZA ALBA ROCIO,METODOLOGIA DE LA INVESTIGACION,8.2,100
+8,DELGADO BERMEO CARLOS BRANDON,METODOLOGIA DE LA INVESTIGACION,8.6,100
+9,FERNANDEZ MUÑOZ CHRISTOPHER JONAHIKER,METODOLOGIA DE LA INVESTIGACION,9.5,100
+10,GARCIA PONCE ANDY ALEJANDRO,METODOLOGIA DE LA INVESTIGACION,9.1,100
+11,GONZALEZ CASTRO MEILI ARELIS,METODOLOGIA DE LA INVESTIGACION,9,100
+12,GUANOTUÑA BAÑO SHIRLEY MAILYN,METODOLOGIA DE LA INVESTIGACION,8.1,95
+13,HOLGUIN TINILLO ANTHONY ROMEO,METODOLOGIA DE LA INVESTIGACION,9.3,100
+14,INTRIAGO GUANOCHANGA CARLOS ANDRES,METODOLOGIA DE LA INVESTIGACION,9.1,100
+15,MENDEZ NAVARRETE ANLLY DAYANA,METODOLOGIA DE LA INVESTIGACION,8.9,98
+16,MENDOZA SALVATIERRA JUAN RAMON,METODOLOGIA DE LA INVESTIGACION,5.5,90
+17,MENDOZA SANCHEZ JOEL JAZMANY,METODOLOGIA DE LA INVESTIGACION,8.9,100
+18,MOLINA CRUZ DIOMER WILLIAM,METODOLOGIA DE LA INVESTIGACION,8.5,100
+19,MUÑOZ ANCHICO JOMAYRA SARAY,METODOLOGIA DE LA INVESTIGACION,8.9,86
+20,MURILLO CHILA EMELY JULADY,METODOLOGIA DE LA INVESTIGACION,9,100
+21,NETO SALAZAR WESLEY BRANDON,METODOLOGIA DE LA INVESTIGACION,9.3,92
+22,ORTIZ BARRERA NATHALYN NOEMI,METODOLOGIA DE LA INVESTIGACION,8.2,100
+23,PAUCAR CEPEDA JOSE ELIAS,METODOLOGIA DE LA INVESTIGACION,9.4,100
+24,PEREZ JARAMILLO NEIZER DANIEL,METODOLOGIA DE LA INVESTIGACION,8.3,100
+25,ROGEL MENDOZA JULISA KARINA,METODOLOGIA DE LA INVESTIGACION,8.9,90
+26,SALAZAR ROMERO GLEN IVAN,METODOLOGIA DE LA INVESTIGACION,9.2,100
+27,SANCHEZ FERNANDEZ DOMENICA DENISSE,METODOLOGIA DE LA INVESTIGACION,9.2,100
+28,SEGOVIA MENDOZA DANIEL ADRIAN,METODOLOGIA DE LA INVESTIGACION,8.3,95
+29,VARGAS JIMENEZ JOSTYN JHOAN,METODOLOGIA DE LA INVESTIGACION,8.9,100
+30,VARGAS VERGARA JENNIFFER BRIGITTE,METODOLOGIA DE LA INVESTIGACION,8.3,83
+31,VEGA ZAMBRANO DEYNER DANIEL,METODOLOGIA DE LA INVESTIGACION,9,100
+32,VERA ALVAREZ DOMINITH MOISES,METODOLOGIA DE LA INVESTIGACION,1.8,45
+33,VERA ROSADO JUAN ANDRES,METODOLOGIA DE LA INVESTIGACION,9,100
+34,ZERNA HERNANDEZ MICHAEL JORDAN,METODOLOGIA DE LA INVESTIGACION,9,100
+1,AMPUERO PEREZ CAMILA NICOLE,MODELO DE GESTION DE NEGOCIOS,6.3,81
+NA,AGUIRRE CORTEZ JONATHAN JAIR,PROMEDIO,8.8,99.67
+NA,ALVAREZ BASTIDAS ZHARICK JULIANA,PROMEDIO,9.43,99.67
+NA,AMPUERO PEREZ CAMILA NICOLE,PROMEDIO,6.64,81.2
+NA,ANGULO MACIAS BRITTANY NAYROBI,PROMEDIO,8.87,99.17
+NA,BAQUERIZO SARANGO EMILY STEFANY,PROMEDIO,8.9,100
+NA,BENAVIDES BUSTAMANTE NANDA GUISSELL,PROMEDIO,8.82,100
+NA,CARREÑO GONZALEZ WENDY DOMENICA,PROMEDIO,9.23,99.67
+NA,CHOEZ LOZA ALBA ROCIO,PROMEDIO,8.53,93.67
+NA,DELGADO BERMEO CARLOS BRANDON,PROMEDIO,8.6,99.17
+NA,FERNANDEZ MUÑOZ CHRISTOPHER JONAHIKER,PROMEDIO,9.43,96
+NA,GARCIA PONCE ANDY ALEJANDRO,PROMEDIO,9.2,97.17
+NA,GONZALEZ CASTRO MEILI ARELIS,PROMEDIO,8.53,93.5
+NA,GUANOTUÑA BAÑO SHIRLEY MAILYN,PROMEDIO,8.35,94
+NA,HOLGUIN TINILLO ANTHONY ROMEO,PROMEDIO,8.72,98
+NA,INTRIAGO GUANOCHANGA CARLOS ANDRES,PROMEDIO,8.75,98.67
+NA,MENDEZ NAVARRETE ANLLY DAYANA,PROMEDIO,8.28,99.67
+NA,MENDOZA SALVATIERRA JUAN RAMON,PROMEDIO,6.87,88.5
+NA,MENDOZA SANCHEZ JOEL JAZMANY,PROMEDIO,9.57,100
+NA,MOLINA CRUZ DIOMER WILLIAM,PROMEDIO,8.7,91.5
+NA,MURILLO CHILA EMELY JULADY,PROMEDIO,9.08,100
+NA,MUÑOZ ANCHICO JOMAYRA SARAY,PROMEDIO,8.77,87.17
+NA,NETO SALAZAR WESLEY BRANDON,PROMEDIO,9,96
+NA,ORTIZ BARRERA NATHALYN NOEMI,PROMEDIO,8.55,100
+NA,PAUCAR CEPEDA JOSE ELIAS,PROMEDIO,8.82,99.33
+NA,PEREZ JARAMILLO NEIZER DANIEL,PROMEDIO,8.13,91.5
+NA,ROGEL MENDOZA JULISA KARINA,PROMEDIO,9.1,95
+NA,SALAZAR ROMERO GLEN IVAN,PROMEDIO,8.92,100
+NA,SANCHEZ FERNANDEZ DOMENICA DENISSE,PROMEDIO,9.13,100
+NA,SEGOVIA MENDOZA DANIEL ADRIAN,PROMEDIO,9.32,97
+NA,VARGAS JIMENEZ JOSTYN JHOAN,PROMEDIO,9.02,99.67
+NA,VARGAS VERGARA JENNIFFER BRIGITTE,PROMEDIO,8.07,83.33
+NA,VEGA ZAMBRANO DEYNER DANIEL,PROMEDIO,8.32,97.67
+NA,VERA ALVAREZ DOMINITH MOISES,PROMEDIO,1.98,53.67
+NA,VERA ROSADO JUAN ANDRES,PROMEDIO,8.78,97.67
+NA,ZERNA HERNANDEZ MICHAEL JORDAN,PROMEDIO,8.3,94.83
+</script>
+
+<script>
+function normalizeHeader(h) {
+  return h.trim().toUpperCase().replace(/\s+/g, ' ');
+}
+
+function findKey(row, candidates) {
+  const keys = Object.keys(row);
+  for (const cand of candidates) {
+    const found = keys.find(k => normalizeHeader(k).includes(cand));
+    if (found) return found;
+  }
+  return null;
+}
+
+const rawCsv = document.getElementById('csv-data').textContent;
+const parsed = Papa.parse(rawCsv, { header: true, dynamicTyping: true, skipEmptyLines: true });
+const rows = parsed.data;
+
+const sampleRow = rows[0] || {};
+const kOrden = findKey(sampleRow, ['NUMERO', 'NÚMERO', 'ORDEN', 'N°']);
+const kNombre = findKey(sampleRow, ['ESTUDIANTE', 'NOMBRE', 'ALUMNO']);
+const kMateria = findKey(sampleRow, ['MATERIA', 'ASIGNATURA']);
+const kNota = findKey(sampleRow, ['CORTE 1', 'CORTE1', 'NOTA', 'CALIFICACION', 'CALIFICACIÓN']);
+const kAsistencia = findKey(sampleRow, ['PORCENTAJE ASISTENCIA', '% ASISTENCIA', 'ASISTENCIA']);
+
+function parseNota(v) {
+  if (v === null || v === undefined || v === '' || v === '-') return null;
+  const n = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.'));
+  return isNaN(n) ? null : n;
+}
+
+function parseAsistencia(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return v;
+  const n = parseFloat(String(v).replace('%', '').trim());
+  return isNaN(n) ? null : n;
+}
+
+const bySubject = {};
+let omitidos = 0;
+
+rows.forEach(row => {
+  const materiaRaw = row[kMateria];
+  if (materiaRaw === null || materiaRaw === undefined) return;
+  const materia = String(materiaRaw).trim();
+  if (!materia) return;
+  if (!bySubject[materia]) bySubject[materia] = [];
+
+  const nota = parseNota(row[kNota]);
+  const asistencia = kAsistencia ? parseAsistencia(row[kAsistencia]) : null;
+  const nombre = kNombre ? String(row[kNombre]).trim() : '(sin nombre)';
+  const orden = kOrden ? row[kOrden] : bySubject[materia].length + 1;
+
+  if (nota === null) omitidos++;
+
+  bySubject[materia].push({ orden, nombre, nota, asistencia });
+});
+
+Object.keys(bySubject).forEach(m => {
+  bySubject[m].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
+});
+
+const subjects = Object.keys(bySubject).sort((a, b) => {
+  if (a === 'PROMEDIO') return 1;
+  if (b === 'PROMEDIO') return -1;
+  return a.localeCompare(b, 'es');
+});
+
+const tabsEl = document.getElementById('tabs');
+const contentEl = document.getElementById('content');
+let currentChart = null;
+
+function mean(arr) {
+  return arr.reduce((s, v) => s + v, 0) / arr.length;
+}
+function stdSample(arr) {
+  if (arr.length < 2) return 0;
+  const m = mean(arr);
+  const variance = arr.reduce((s, v) => s + Math.pow(v - m, 2), 0) / (arr.length - 1);
+  return Math.sqrt(variance);
+}
+
+function renderSubject(materia) {
+  const students = bySubject[materia];
+  const valid = students.filter(s => s.nota !== null);
+
+  contentEl.innerHTML = '';
+
+  if (valid.length === 0) {
+    contentEl.innerHTML = '<div class="card"><div class="empty-subject">No hay registros con nota válida para esta materia.</div></div>';
+    return;
+  }
+
+  const notas = valid.map(s => s.nota);
+  const promedio = mean(notas);
+  const maxNota = Math.max(...notas);
+  const minNota = Math.min(...notas);
+  const desv = stdSample(notas);
+  const enRiesgo = valid.filter(s => s.nota < 7.0);
+
+  const sortedDesc = [...valid].sort((a, b) => b.nota - a.nota);
+  let top5 = [];
+  if (sortedDesc.length > 0) {
+    top5 = sortedDesc.slice(0, 5);
+    const fifthScore = top5[top5.length - 1].nota;
+    let i = 5;
+    while (i < sortedDesc.length && sortedDesc[i].nota === fifthScore) {
+      top5.push(sortedDesc[i]);
+      i++;
+    }
+  }
+
+  const asistenciaValues = students.map(s => s.asistencia).filter(a => a !== null && a !== undefined);
+  const hasAsistencia = kAsistencia !== null && asistenciaValues.length > 0;
+  const promedioAsistencia = hasAsistencia ? mean(asistenciaValues) : null;
+
+  let indicatorsHtml = `
+    <div class="indicator"><div class="label">Estudiantes</div><div class="value">${valid.length}</div></div>
+    <div class="indicator"><div class="label">Promedio</div><div class="value">${promedio.toFixed(2)}</div></div>
+    <div class="indicator"><div class="label">Nota más alta</div><div class="value">${maxNota.toFixed(2)}</div></div>
+    <div class="indicator"><div class="label">Nota más baja</div><div class="value">${minNota.toFixed(2)}</div></div>
+    <div class="indicator"><div class="label">Desv. estándar (muestral)</div><div class="value">${desv.toFixed(2)}</div></div>
+    <div class="indicator"><div class="label">En riesgo (&lt;7.0)</div><div class="value">${enRiesgo.length}</div></div>
+  `;
+  if (hasAsistencia) {
+    indicatorsHtml += `<div class="indicator"><div class="label">Asistencia promedio</div><div class="value">${promedioAsistencia.toFixed(2)}%</div></div>`;
+  }
+
+  let top5Html = '';
+  if (top5.length > 0) {
+    top5Html = '<ol>' + top5.map(s => `<li><span class="name">${escapeHtml(s.nombre)}</span><span class="score">${s.nota.toFixed(1)}</span></li>`).join('') + '</ol>';
+  } else {
+    top5Html = '<div class="empty-msg">Sin datos suficientes.</div>';
+  }
+
+  let enRiesgoHtml = '';
+  if (enRiesgo.length > 0) {
+    const enRiesgoSorted = [...enRiesgo].sort((a, b) => a.nota - b.nota);
+    enRiesgoHtml = '<ol>' + enRiesgoSorted.map(s => `<li><span class="name">${escapeHtml(s.nombre)}</span><span class="score">${s.nota.toFixed(1)}</span></li>`).join('') + '</ol>';
+  } else {
+    enRiesgoHtml = '<div class="empty-msg">Ningún estudiante en riesgo en esta materia.</div>';
+  }
+
+  let attendanceSectionHtml = '';
+  if (kAsistencia) {
+    const lowAttendance = students
+      .filter(s => s.asistencia !== null && s.asistencia !== undefined && s.asistencia < 70)
+      .sort((a, b) => a.asistencia - b.asistencia);
+    if (lowAttendance.length > 0) {
+      attendanceSectionHtml = `
+        <div class="attendance-section">
+          <h3>Estudiantes con asistencia por debajo del 70%</h3>
+          <ol>${lowAttendance.map(s => `<li><span class="name">${escapeHtml(s.nombre)}</span><span class="pct">${s.asistencia.toFixed(1)}%</span></li>`).join('')}</ol>
+        </div>
+      `;
+    } else {
+      attendanceSectionHtml = `
+        <div class="attendance-section">
+          <h3>Asistencia</h3>
+          <div class="empty-msg">Ningún estudiante por debajo del 70% de asistencia en esta materia.</div>
+        </div>
+      `;
+    }
+  }
+
+  const omitidosNote = students.length !== valid.length
+    ? `<p class="note">${students.length - valid.length} registro(s) sin nota válida omitidos de los cálculos.</p>`
+    : '';
+
+  contentEl.innerHTML = `
+    <div class="indicators-grid">${indicatorsHtml}</div>
+    <div class="card">
+      <div class="chart-wrap"><canvas id="subjectChart"></canvas></div>
+      ${omitidosNote}
+    </div>
+    <div class="lists-grid">
+      <div class="card list-card top5">
+        <h3>Top 5 mejores estudiantes</h3>
+        ${top5Html}
+      </div>
+      <div class="card list-card en-riesgo">
+        <h3>Estudiantes en riesgo</h3>
+        ${enRiesgoHtml}
+      </div>
+    </div>
+    ${attendanceSectionHtml}
+  `;
+
+  const ctx = document.getElementById('subjectChart').getContext('2d');
+  if (currentChart) currentChart.destroy();
+
+  const chartData = valid.map(s => ({ x: s.orden, y: s.nota, nombre: s.nombre }));
+
+  currentChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      datasets: [
+        {
+          label: 'Nota',
+          data: chartData,
+          borderColor: '#CC785C',
+          backgroundColor: 'rgba(204,120,92,0.15)',
+          pointBackgroundColor: '#CC785C',
+          pointRadius: 4,
+          tension: 0.15,
+          fill: false,
+          order: 2
+        },
+        {
+          label: 'Nota mínima: 7.0',
+          data: chartData.map(d => ({ x: d.x, y: 7.0 })),
+          borderColor: '#C1443C',
+          borderDash: [6, 4],
+          pointRadius: 0,
+          fill: false,
+          order: 1
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        y: { min: 0, max: 10, title: { display: true, text: 'Nota' } },
+        x: { title: { display: true, text: 'Orden del estudiante' }, type: 'linear', ticks: { stepSize: 1 } }
+      },
+      plugins: {
+        tooltip: {
+          callbacks: {
+            title: (items) => {
+              const idx = items[0].dataIndex;
+              const ds = items[0].datasetIndex;
+              if (ds === 0) return chartData[idx].nombre;
+              return '';
+            },
+            label: (item) => {
+              if (item.datasetIndex === 1) return 'Nota mínima: 7.0';
+              return 'Nota: ' + item.raw.y.toFixed(1);
+            }
+          }
+        },
+        legend: { display: true, position: 'top' }
+      }
+    }
+  });
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function selectTab(materia) {
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.materia === materia);
+  });
+  renderSubject(materia);
+}
+
+subjects.forEach((materia, idx) => {
+  const btn = document.createElement('button');
+  btn.className = 'tab-btn' + (materia === 'PROMEDIO' ? ' promedio' : '');
+  btn.textContent = materia === 'PROMEDIO' ? '📊 PROMEDIO' : materia;
+  btn.dataset.materia = materia;
+  btn.addEventListener('click', () => selectTab(materia));
+  tabsEl.appendChild(btn);
+});
+
+if (subjects.length > 0) {
+  selectTab(subjects[0]);
+}
+</script>
+</body>
+</html>
