@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dashboard de Calificaciones - Primer Corte</title>
+<title>1B FINANZAS - Calificaciones - Primer Corte - PPA 2026</title>
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5/papaparse.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
@@ -96,8 +96,8 @@
 <body>
 <div class="container">
   <header>
-    <h1>Dashboard de Calificaciones</h1>
-    <p>Primer Corte &middot; Escuela de Economía &ndash; UTEQ</p>
+    <h1>Calificaciones de 1B Finanzas</h1>
+    <p>Primer Corte &middot; PPA 2026 &middot; Carrera de Economía &ndash; UTEQ</p>
   </header>
 
   <div class="tabs" id="tabs"></div>
@@ -398,11 +398,22 @@ rows.forEach(row => {
   const nota = parseNota(row[kNota]);
   const asistencia = kAsistencia ? parseAsistencia(row[kAsistencia]) : null;
   const nombre = kNombre ? String(row[kNombre]).trim() : '(sin nombre)';
-  const orden = kOrden ? row[kOrden] : bySubject[materia].length + 1;
+  let orden = kOrden ? row[kOrden] : null;
+  orden = (typeof orden === 'number' && !isNaN(orden)) ? orden : null;
 
   if (nota === null) omitidos++;
 
   bySubject[materia].push({ orden, nombre, nota, asistencia });
+});
+
+// Si la columna de orden no vino numérica para algún grupo (ej. valores "NA"),
+// asignar un índice secuencial según el orden de aparición en el CSV para esa materia.
+Object.keys(bySubject).forEach(m => {
+  const group = bySubject[m];
+  const hasInvalidOrder = group.some(s => s.orden === null);
+  if (hasInvalidOrder) {
+    group.forEach((s, idx) => { s.orden = idx + 1; });
+  }
 });
 
 Object.keys(bySubject).forEach(m => {
